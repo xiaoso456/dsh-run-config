@@ -11,10 +11,12 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
 import {
   SESSION_FORMAT_VERSION,
-  Session,
+  type Session,
   type SessionHeader,
   SessionId,
 } from '@deepseek-ai/dsh-session'
+import { type SessionData, SessionDataService } from '@deepseek-ai/dsh-session-data'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it } from 'vitest'
 import { TASK_RUNNER_RPC_COVERAGE } from '../src/client/core/types.ts'
 import { registerTaskRunnerRpc } from '../src/host/rpc.ts'
@@ -24,6 +26,21 @@ import {
   taskRunnerEndpointName,
   taskRunnerRoutePath,
 } from '../src/shared/wire.ts'
+
+/**
+ * Minimal live session-data service. Since 0.3 every agent and projection
+ * registry injects `sessionData`, so the composition needs one mounted; this
+ * suite never opens or creates stored session data.
+ */
+class TestSessionDataService extends SessionDataService {
+  protected override async createData(): Promise<SessionData> {
+    throw new Error('session data is not used in this suite')
+  }
+
+  override async open(): Promise<SessionData> {
+    throw new Error('session data is not used in this suite')
+  }
+}
 
 /** One route as the plugin registers it on the Connection Fetch registry. */
 interface RegisteredRoute {
@@ -417,8 +434,8 @@ function stubInbox(): Inbox {
 }
 
 /**
- * The full creation header `Session.create` validates. `cwd` is optional and
- * must be absolute when present, exactly like a stored session header.
+ * The full creation header a real session carries. `cwd` is optional and must
+ * be absolute when present, exactly like a stored session header.
  * @param id - the session id the header must echo.
  * @param cwd - the session's working directory, when it has one.
  * @returns the header record.
@@ -433,11 +450,22 @@ function sessionHeader(id: SessionId, cwd: string | undefined): SessionHeader {
   }
 }
 
+/**
+ * A minimal live session: dsh 0.3 exposes `Session` as an interface, so the
+ * stub is built from its header and identity instead of a factory.
+ * @param id - the session id the agent owns.
+ * @param header - the creation header the RPC reads `cwd` off.
+ * @returns the session stub.
+ */
+function stubSession(id: SessionId, header: SessionHeader): Session {
+  return { id, header } as unknown as Session
+}
+
 /** A live agent whose session header carries `cwd` when one is supplied. */
 function stubAgent(ctx: Context, rawId: string, cwd: string | undefined): Agent {
   const id = SessionId(rawId)
   const scopeFiber = ctx.plugin(() => {})
-  const session = Session.create(id, undefined, sessionHeader(id, cwd))
+  const session = stubSession(id, sessionHeader(id, cwd))
   return {
     id,
     options: {},
@@ -486,6 +514,8 @@ async function mountRunner(
 ): Promise<Map<string, RegisteredRoute>> {
   const routes = new Map<string, RegisteredRoute>()
   const ctx = new Context()
+  await ctx.plugin(TestSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(LocalJobRegistry)
   ctx.jobs.attachController('test-controller')

@@ -12,10 +12,27 @@ import type { Agent, Inbox } from '@deepseek-ai/dsh-agent'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { JobId } from '@deepseek-ai/dsh-jobs'
 import LocalJobRegistry from '@deepseek-ai/dsh-jobs-local'
-import { Session, SessionId } from '@deepseek-ai/dsh-session'
+import { SESSION_FORMAT_VERSION, type Session, SessionId } from '@deepseek-ai/dsh-session'
+import { type SessionData, SessionDataService } from '@deepseek-ai/dsh-session-data'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { describe, expect, it, type Mock, vi } from 'vitest'
 import { runCommandTask } from '../src/host/command.ts'
 import type { TaskRecord } from '../src/host/tasks.ts'
+
+/**
+ * Minimal live session-data service. Since 0.3 every agent and projection
+ * registry injects `sessionData`, so the composition needs one mounted; this
+ * suite never opens or creates stored session data.
+ */
+class TestSessionDataService extends SessionDataService {
+  protected override async createData(): Promise<SessionData> {
+    throw new Error('session data is not used in this suite')
+  }
+
+  override async open(): Promise<SessionData> {
+    throw new Error('session data is not used in this suite')
+  }
+}
 
 /**
  * Minimal Inbox double. Since dsh 0.1.5 `Inbox` is an interface — its concrete
@@ -37,6 +54,19 @@ function stubInbox(): Inbox {
 }
 
 /**
+ * A minimal live session: dsh 0.3 exposes `Session` as an interface, so the
+ * stub carries only what the command path reads off it.
+ * @param id - the session id the agent owns.
+ * @returns the session stub.
+ */
+function stubSession(id: SessionId): Session {
+  return {
+    id,
+    header: { version: SESSION_FORMAT_VERSION, id, createdAt: 0, isSeeded: false },
+  } as unknown as Session
+}
+
+/**
  * A minimal live agent with spied notification sinks.
  * @param ctx - the plugin context (for the agent's scope fiber).
  * @param rawId - the session id this agent owns.
@@ -45,7 +75,7 @@ function stubInbox(): Inbox {
 function stubAgent(ctx: Context, rawId: string, status: 'idle' | 'running' = 'idle'): Agent {
   const id = SessionId(rawId)
   const scopeFiber = ctx.plugin(() => {})
-  const session = Session.create(id)
+  const session = stubSession(id)
   const followup = vi.fn()
   const inject = vi.fn()
   const agent = {
@@ -193,6 +223,8 @@ const tick = () =>
 describe('runCommandTask', () => {
   it('starts a `task`-kind job, keeps a live wait, and notifies the idle owner', async () => {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')
@@ -258,6 +290,8 @@ describe('runCommandTask', () => {
 
   it('stays silent when notifyLlm is false', async () => {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')
@@ -283,6 +317,8 @@ describe('runCommandTask', () => {
 
   it('keeps the full captured output on the job for job_output', async () => {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')
@@ -321,6 +357,8 @@ describe('runCommandTask', () => {
     // the monitor: a running owner gets an `inject` (the message queues for its
     // next step) and must NOT be woken with `followup`.
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')
@@ -352,6 +390,8 @@ describe('runCommandTask', () => {
 
   it('keeps the spill-file pointer on the job when the executor truncated', async () => {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')
@@ -392,6 +432,8 @@ describe('runCommandTask', () => {
     // minutes (observed in the wild as `[status: killed]` with no detail). The
     // official background tools pass `onExpiry: 'none'` for the same reason.
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')
@@ -415,6 +457,8 @@ describe('runCommandTask', () => {
     // `{ status: 'killed' }` with no detail made a deadline kill, a user
     // `job_kill`, and an owner teardown indistinguishable in the transcript.
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')
@@ -440,6 +484,8 @@ describe('runCommandTask', () => {
     // `cancel` used to be a no-op until `execute` resolved, so a kill request
     // that arrived during spawn/preparation did nothing at all.
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')
@@ -479,6 +525,8 @@ describe('runCommandTask', () => {
     // && process === undefined ? 'killed' : 'failed'`); a user-requested stop
     // must not be reported as a crash.
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('test-controller')

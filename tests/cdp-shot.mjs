@@ -82,12 +82,30 @@ async function main() {
 
   await shot('combo-static.png')
 
-  await evaluate(`(() => {
-    const run = document.querySelector('[aria-label="运行"]')
-    run.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))
-    return true
-  })()`)
-  await sleep(800)
+  // Hover the run segment with REAL pointer input: the official Tooltip listens
+  // to React's onMouseEnter, which a synthetic DOM `mouseover` never triggers —
+  // that is why the tooltip pair used to be saved as two identical frames. Park
+  // the pointer first, then move onto the button, retry while the bubble is
+  // absent, and fail loudly instead of writing a second copy of the static shot.
+  let bubbleShown = false
+  for (let attempt = 0; attempt < 6 && !bubbleShown; attempt += 1) {
+    const centre = await evaluate(`(() => {
+      const run = document.querySelector('[aria-label="运行"], [aria-label="Run"]')
+      if (run === null) return null
+      const r = run.getBoundingClientRect()
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 }
+    })()`)
+    if (centre === null) break
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 })
+    await sleep(150)
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: centre.x, y: centre.y })
+    await sleep(400)
+    bubbleShown =
+      (await evaluate(`document.querySelectorAll('[role="tooltip"]').length > 0`)) === true
+  }
+  if (!bubbleShown) {
+    throw new Error('run-segment tooltip never appeared; refusing to save a duplicate frame')
+  }
   await shot('combo-tooltip.png')
 
   ws.close()

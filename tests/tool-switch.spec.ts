@@ -8,8 +8,11 @@
  */
 
 import { Context } from '@deepseek-ai/cordis'
+import { type SessionData, SessionDataService } from '@deepseek-ai/dsh-session-data'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { SettingsNamespace } from '@deepseek-ai/dsh-settings'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { describe, expect, it } from 'vitest'
 import {
@@ -19,6 +22,20 @@ import {
 } from '../src/host/settings.ts'
 import type { TaskStore } from '../src/host/tasks.ts'
 import { registerTaskRunnerTool } from '../src/host/tool/tool.ts'
+
+/**
+ * Minimal live session-data service. Since 0.3 the projection registry these
+ * tools run over injects `sessionData`; this suite never opens stored data.
+ */
+class TestSessionDataService extends SessionDataService {
+  protected override async createData(): Promise<SessionData> {
+    throw new Error('session data is not used in this suite')
+  }
+
+  override async open(): Promise<SessionData> {
+    throw new Error('session data is not used in this suite')
+  }
+}
 
 /** The plugin's settings entry id, as the typed literal the event carries. */
 const NS = TASK_RUNNER_SETTINGS_NS as SettingsNamespace
@@ -62,8 +79,11 @@ function makeSync(ctx: Context, store: TaskStore): (enabled: boolean) => void {
 describe('task_run_config tool switch', () => {
   it('registers by default, unregisters when toolEnabled=false, re-registers on true', async () => {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     const store = {} as unknown as TaskStore
 
     const live = liveConfig(true)
@@ -85,8 +105,11 @@ describe('task_run_config tool switch', () => {
 
   it('ignores writes to another plugin entry', async () => {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     const store = {} as unknown as TaskStore
 
     const live = liveConfig(true)
@@ -99,8 +122,11 @@ describe('task_run_config tool switch', () => {
 
   it('registers by default when no config write ever arrives', async () => {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     const store = {} as unknown as TaskStore
 
     installTaskRunnerSwitch(ctx, liveConfig(true).config, makeSync(ctx, store))

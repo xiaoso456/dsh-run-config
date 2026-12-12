@@ -6,7 +6,10 @@
  * must therefore be pure: list runs freely, write actions execute directly.
  */
 import { Context } from '@deepseek-ai/cordis'
+import { type SessionData, SessionDataService } from '@deepseek-ai/dsh-session-data'
+import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { describe, expect, it } from 'vitest'
 import type {
@@ -17,6 +20,20 @@ import type {
   TaskView,
 } from '../src/host/tasks.ts'
 import { registerTaskRunnerTool } from '../src/host/tool/tool.ts'
+
+/**
+ * Minimal live session-data service. Since 0.3 the projection registry these
+ * tools run over injects `sessionData`; this suite never opens stored data.
+ */
+class TestSessionDataService extends SessionDataService {
+  protected override async createData(): Promise<SessionData> {
+    throw new Error('session data is not used in this suite')
+  }
+
+  override async open(): Promise<SessionData> {
+    throw new Error('session data is not used in this suite')
+  }
+}
 
 /** In-memory TaskStore with an observable record list and recorded update patches. */
 function fakeStore(): {
@@ -81,8 +98,11 @@ async function mountTool(): Promise<{
   patches: Array<{ id: string; patch: unknown }>
 }> {
   const ctx = new Context()
+  await ctx.plugin(TestSessionDataService)
+  await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
+  await ctx.plugin(NativeToolRegistry)
   const { store, records, patches } = fakeStore()
   registerTaskRunnerTool(ctx, store)
   const tool = ctx.tools.get('task_run_config') as unknown as ToolLike
@@ -207,8 +227,11 @@ describe('task_run_config execute body', () => {
   // tests/task-write-boundary.spec.ts for what that costs).
   it('pins type/scope to their closed sets in the model-facing parameter schema', async () => {
     const ctx = new Context()
+    await ctx.plugin(TestSessionDataService)
+    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
+    await ctx.plugin(NativeToolRegistry)
     registerTaskRunnerTool(ctx, fakeStore().store)
     const registered = ctx.tools.get('task_run_config') as unknown as {
       parameters: { properties: Record<string, { enum?: string[] }> }
