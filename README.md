@@ -65,9 +65,9 @@ git 安装会跑本包的 `prepare` 脚本构建产物；pnpm ≥10 会在首次
 
 ## 环境要求
 
-- **Node.js** ≥ 22（`package.json` 的 `engines` 要求）
+- **Node.js** ^24.22.3 或 ≥26.13.1（`package.json` 的 `engines` 要求）
 - **Git Bash**（推荐）：Windows 上推荐使用 Git Bash 作为 shell 环境
-- 适用于 DeepSeek Harness `dsh` **0.2.1 线**（`>=0.2.1-0 <0.3.0-0`，写在 `package.json` 顶层 `engines.dsh`；dsh 的插件版本闸门**优先读该字段**并按 `includePrerelease` 语义求值，范围不符时本插件条目会被禁用；`peerDependencies` 里的同一范围只供 npm 解析）。dsh **0.2.0-rc.2** 线请装 `@xiaoso/dsh-run-config@0.2.3`，0.2.0-rc.1 线装 `0.2.1`，0.1.7 线装 `0.2.0`，0.1.5 线装 `0.1.5`
+- 适用于 DeepSeek Harness `dsh` **0.2.1 线与 0.3.0 线**（`>=0.2.1-0 <0.3.0-0 || >=0.3.0-0 <0.4.0-0`，写在 `package.json` 顶层 `engines.dsh`；dsh 的插件版本闸门**优先读该字段**并按 `includePrerelease` 语义求值，范围不符时本插件条目会被禁用；`peerDependencies` 里的同一范围只供 npm 解析）。dsh **0.2.0-rc.2** 线请装 `@xiaoso/dsh-run-config@0.2.3`，0.2.0-rc.1 线装 `0.2.1`，0.1.7 线装 `0.2.0`，0.1.5 线装 `0.1.5`
 
 ## 构建
 
