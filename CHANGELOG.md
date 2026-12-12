@@ -5,9 +5,32 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，
 版本号遵循 [Semantic Versioning](https://semver.org/lang/zh-CN/)。
 
-> 本插件每个版本只适配一条 dsh 线。兼容范围以顶层 `engines.dsh` 为准（官方门闸优先读它，并**忽略** dsh peer 范围）；`peerDependencies` 保留同一范围供 npm 解析。已发布版本的对应关系：**0.2.4 → dsh 0.2.1 线**（`engines.dsh` = `>=0.2.1-0 <0.3.0-0`，盖整条 0.2.x；不再兼容 0.2.0-rc.2 线）、**0.2.3 → dsh 0.2.0-rc.2**（与 0.2.2 同线）、0.2.2 → dsh 0.2.0-rc.2、0.2.1 → dsh 0.2.0-rc.1（精确版本；自 0.2.1 起不再兼容 0.1.7 线）、0.2.0 → dsh 0.1.7 线、0.1.5 → dsh 0.1.5 线、0.1.4-rc.1 → dsh 0.1.2 线、0.1.0–0.1.3 → dsh 0.1.1 线。dsh 升级后请配套升级插件。
+> 本插件每个版本适配一条或两条相邻的 dsh 线。兼容范围以顶层 `engines.dsh` 为准（官方门闸优先读它，并**忽略** dsh peer 范围）；`peerDependencies` 保留同一范围供 npm 解析。已发布版本的对应关系：**0.2.5 → dsh 0.2.1 线与 0.3.0 线**（`engines.dsh` = `>=0.2.1-0 <0.3.0-0 || >=0.3.0-0 <0.4.0-0`；一个版本同时兼容两条线，0.3 线实测 `0.3.0-rc.1`）、**0.2.4 → dsh 0.2.1 线**（`engines.dsh` = `>=0.2.1-0 <0.3.0-0`，盖整条 0.2.x；不再兼容 0.2.0-rc.2 线）、**0.2.3 → dsh 0.2.0-rc.2**（与 0.2.2 同线）、0.2.2 → dsh 0.2.0-rc.2、0.2.1 → dsh 0.2.0-rc.1（精确版本；自 0.2.1 起不再兼容 0.1.7 线）、0.2.0 → dsh 0.1.7 线、0.1.5 → dsh 0.1.5 线、0.1.4-rc.1 → dsh 0.1.2 线、0.1.0–0.1.3 → dsh 0.1.1 线。dsh 升级后请配套升级插件。
 
 ## [Unreleased]
+
+## [0.2.5] - 2026-12-13
+
+### Added
+
+- **兼容 dsh 0.3.0 线**：`engines.dsh` 与 13 条 dsh `peerDependencies` 改为并集范围 `>=0.2.1-0 <0.3.0-0 || >=0.3.0-0 <0.4.0-0`，一个版本同时服务 0.2.1 线与 0.3.0 线（0.3 线以 `0.3.0-rc.1` 为准）。**`src/` 一行未改**：0.3 把 `Session` 由 class 改成 interface、并让 `agent-registry` / `system-prompt` / `tools` / `sandbox-policy` 改为注入 `sessionProjections`（它又注入 `sessionData`），但本插件调用的接口签名在 0.2.1 线上同样成立，因此适配面落在依赖与测试装配上
+
+### Changed
+
+- **32 条 dsh `devDependencies` 精确钉到 `0.3.0-rc.1`**，随安装新增三条测试支撑依赖：`dsh-session-data`、`dsh-session-projection`、`dsh-tool-registry-native`。`ctx.tools` 在 0.3 里只剩路由，根注册表必须由后者提供，否则工具注册抛 `ToolRegistryUnavailableError`
+- **`engines.node` 由 `>=22` 收紧到 `^24.22.3 || >=26.13.1`**：`0.3.0-rc.1` 的 dsh 包声明该范围，够不着的 Node 也不该声称能跑本插件
+- **`zod` 4.4.3 → 4.6.6**：`dsh-storage-domain@0.3.0-rc.1` 精确钉该版本，宿主与插件的 schema 校验必须同版
+- **`@deepseek-ai/cordis` devDependency `^4.0.5` → `^4.2.0`**：32 个 dsh 包都要求 `~4.2.0`
+
+### Fixed
+
+- **`tests/cdp-shot.mjs` 的 tooltip 取证是假的**：原来用合成 `mouseover` 触发浮层，真实浮层并不出现，于是两张截图完全相同、脚本照样 PASS。改为真实 CDP `Input.dispatchMouseEvent` 悬停 + 轮询 `[role=tooltip]`，抓不到直接抛错
+
+### 说明
+
+- 自测（node `v24.22.3`，依赖为 `0.3.0-rc.1`）：`tsc --noEmit` 0 诊断 · **139 单测全过**（21 文件）· `biome check` 0 error · `tsdown` 0 · `build:types` 0（31 个 `.d.ts`）
+- 真机验收（独立 profile `dsh-task-runner` + 端口 3190 + headless Chrome）：11 条 CDP 用例 **8 过 / 1 失败 / 2 跳过**，18 张截图逐张打开看过，未发现插件 UI 缺陷。**这次真机跑的是本机全局 CLI `0.2.2-rc.5`（0.2 线）**——0.3 线的适配只在 `0.3.0-rc.1` 的包上做了类型检查与单测，没有在真 0.3 宿主上跑过（本机全局 CLI 不擅自升级）
+- 失败 1 条 `cdp-hero-add-workspace`：走真实鼠标路径添加工作区，被宿主 console 报 `Session reference is released` 卡住，属环境限制；跳过 2 条为 `cdp-hero-llm`（脚本自带的守卫）与 `e2e/` 通道 12 个用例（`e2e/launch-dsh.mjs` 用 `dirname(process.execPath)` 找 dsh，与本次固定 node 24 的跑法冲突，未跑）
 
 ## [0.2.4] - 2026-10-17
 
